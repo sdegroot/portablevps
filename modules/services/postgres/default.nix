@@ -8,10 +8,20 @@ let
   # /docker-entrypoint-initdb.d (runs once, on an empty cluster, as the
   # superuser). CREATE DATABASE cannot run in a transaction and has no
   # IF NOT EXISTS, so use the SELECT ... \gexec idiom guarded on pg_database.
+  #
+  # A database with an entry in extraDatabaseLocales is created from template0
+  # with that LC_COLLATE/LC_CTYPE instead of the cluster default (Synapse, for
+  # one, refuses any database that is not 'C').
+  createDatabaseSql = db:
+    if cfg.extraDatabaseLocales ? ${db} then
+      let locale = cfg.extraDatabaseLocales.${db}; in
+      "CREATE DATABASE \"${db}\" OWNER \"${cfg.user}\" TEMPLATE template0 ENCODING ''UTF8'' LC_COLLATE ''${locale}'' LC_CTYPE ''${locale}''"
+    else
+      "CREATE DATABASE \"${db}\" OWNER \"${cfg.user}\"";
   extraDbInitScript = pkgs.writeText "portablevps-postgres-extra-databases.sql" (
     lib.concatMapStringsSep "\n"
       (db: ''
-        SELECT 'CREATE DATABASE "${db}" OWNER "${cfg.user}"'
+        SELECT '${createDatabaseSql db}'
         WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${db}')\gexec'')
       cfg.extraDatabases
   );
@@ -179,6 +189,19 @@ in
         POSTGRES_DB — it only takes effect on an empty data directory. The
         physical (pg_basebackup) backup already covers the whole cluster, so
         no per-database backup wiring is needed.
+      '';
+    };
+
+    extraDatabaseLocales = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.strMatching "[A-Za-z0-9_.@-]+");
+      default = { };
+      example = { synapse = "C"; };
+      description = ''
+        Locale (LC_COLLATE and LC_CTYPE) for some of the extraDatabases, which
+        are then created from template0 with UTF8 encoding; the others get the
+        cluster default. For applications that insist on a collation, such as
+        Synapse ("C"). Like extraDatabases it only takes effect on an empty
+        data directory: on a populated cluster, create the database by hand.
       '';
     };
 
@@ -354,6 +377,14 @@ in
     ];
 
     assertions =
+      [{
+        assertion = lib.all (db: lib.elem db cfg.extraDatabases) (lib.attrNames cfg.extraDatabaseLocales);
+        message = ''
+          portablevps.postgres.extraDatabaseLocales names databases that are not
+          in extraDatabases: ${lib.concatStringsSep ", " (lib.filter (db: !(lib.elem db cfg.extraDatabases)) (lib.attrNames cfg.extraDatabaseLocales))}.
+        '';
+      }]
+      ++
       map
         (role: {
           assertion = role.name != cfg.user;
