@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **authentik 2026.8.7 → 2026.11.0** (by index digest `2621c13c…`), a new release line.
+  - **Upgrade notes that matter here:** a Base URL is now required (set through `baseUrl`; a new
+    install without it does not start, so the module now warns when it is unset); passwords move onto
+    password devices during the migration (`user.set_password()` raises in expressions, reading
+    `user.password` still works); `GET /core/applications/` no longer takes `for_user` or evaluates
+    policies (use `/core/applications/@accessible/`); the `attributes` filter on the users and groups
+    lists is gone and is ignored (unfiltered results); the stock read-only role gains the admin
+    interface; refresh-token reuse now revokes the whole token family (30 s grace for concurrent
+    refreshes); multi-tenancy is removed. The migration rebuilds the event indexes, blocking writes to
+    the events table (upstream: ~12 s per 1M events).
+  - **`HealthStartPeriod` 120s → 600s.** Until the worker's migrations finish, `ak healthcheck` fails in
+    both containers. The old window plus three retries killed them after ~210 s, which a long migration
+    could exceed, and a kill only starts the migration over. The period ends at the first passing check.
+  - **Testing:** upgraded a local instance from 2026.8.7 (Postgres 18, the Epistola blueprints, a
+    password user) to 2026.11.0. Migrations ran clean (~50 s), every custom blueprint re-applied, login,
+    password change, recovery and sign-up worked end to end, and the log lines the authentik alert rules
+    match (`send_mail` "Task finished", "Created Event") are unchanged.
+
 - **Security updates (2026-11-27).**
   - **Traefik 3.7.19 → 3.7.20** (upstream static binary, pinned by its `checksums.txt` hashes): fixes
     GHSA-3rh5-223h-cpwr (high: unauthenticated memory exhaustion through the Compress middleware's Brotli

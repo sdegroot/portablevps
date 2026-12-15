@@ -94,11 +94,17 @@ let
     # authentik ships `ak healthcheck` (checks DB + broker connectivity); the
     # upstream compose uses it for both server and worker. On failure podman
     # kills the container so systemd's Restart=always revives a hung (not just
-    # crashed) process. StartPeriod covers first-boot migrations run by the
-    # worker. Killing (not podman-internal restart) is the correct action under
+    # crashed) process. StartPeriod covers the migrations the worker runs on
+    # first boot and after an upgrade: until they finish, `ak healthcheck` fails
+    # in BOTH containers (since 2026.11 it reads a mode file the process writes
+    # once it is up). 2026.11's migrations rebuild the event indexes (upstream:
+    # ~66s per 10M events) and move every password onto a password device, and
+    # a kill mid-migration would only start them over. The period ends at the
+    # first passing check, so a long one only delays catching a hang at start.
+    # Killing (not podman-internal restart) is the correct action under
     # systemd/Quadlet, which owns the restart.
     HealthCmd=ak healthcheck
-    HealthStartPeriod=120s
+    HealthStartPeriod=600s
     HealthInterval=30s
     HealthTimeout=30s
     HealthRetries=3
@@ -192,7 +198,7 @@ in
     image = lib.mkOption {
       type = lib.types.str;
       # Bump tag@digest together (Renovate-managed in the reference).
-      default = "ghcr.io/goauthentik/server:2026.8.7@sha256:1675a017c46ba7f4f15333aeafeeb64538c581673bcbcd36af872cdf7de4e7f7";
+      default = "ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398";
       description = "authentik container image (pin tag@digest in production).";
     };
 
@@ -218,10 +224,11 @@ in
       example = "https://auth.example.com";
       description = ''
         The public base URL authentik is served under, rendered as
-        AUTHENTIK_WEB__BASE_URL. authentik 2026.8 copies it into the tenant's
-        base URL setting at startup when that setting is still empty (and
-        otherwise falls back to the embedded outpost's host); a configured base
-        URL becomes required in a later release. null leaves it unset.
+        AUTHENTIK_WEB__BASE_URL. authentik copies it into the Base URL system
+        setting at startup when that setting is still empty (and otherwise
+        falls back to the embedded outpost's host). Since 2026.11 the setting is
+        required: a new install without it does not start (an existing one
+        keeps the value it stores). null leaves it unset.
       '';
     };
 
@@ -482,7 +489,9 @@ in
       ]);
 
     warnings = lib.optional (cfg.releaseCheck.enable && imageVersion == null)
-      "portablevps.apps.authentik.releaseCheck: the image tag of ${cfg.image} is not a release version (YYYY.M.P); the release check is off.";
+      "portablevps.apps.authentik.releaseCheck: the image tag of ${cfg.image} is not a release version (YYYY.M.P); the release check is off."
+      ++ lib.optional (cfg.baseUrl == null)
+      "portablevps.apps.authentik.baseUrl is unset: authentik 2026.11 and later refuse to start without a Base URL, so a new install fails. Set it to the public URL (https://auth.example.com).";
 
     systemd.services.authentik-release-check = lib.mkIf (cfg.releaseCheck.enable && imageVersion != null) {
       description = "Report whether authentik ${imageVersion} is behind upstream releases and advisories";
