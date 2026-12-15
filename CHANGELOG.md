@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`portablevps.postgres.extraDatabaseLocales`: create an extra database with
+  its own collation.** `extraDatabaseLocales.synapse = "C"` creates `synapse`
+  from `template0` with UTF8 encoding and `LC_COLLATE`/`LC_CTYPE` `C`, which
+  Synapse requires (it refuses the image's `en_US.utf8`). Other databases keep
+  the cluster default. Like `extraDatabases`, it only applies to an empty data
+  directory; an assertion catches names that are not in `extraDatabases`.
+
 - **authentik 2026.8.7 → 2026.11.0** (by index digest `2621c13c…`), a new release line.
   - **Upgrade notes that matter here:** a Base URL is now required (set through `baseUrl`; a new
     install without it does not start, so the module now warns when it is unset); passwords move onto
