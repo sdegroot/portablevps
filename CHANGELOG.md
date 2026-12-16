@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **Security updates (2026-12-16).**
+  - **Traefik 3.7.20 → 3.7.22** (upstream static binary, pinned by its `checksums.txt` hashes; nixos-26.05
+    still ships 3.7.16). 3.7.21 fixes four high advisories: GHSA-h422-c34x-hh7w (TLS options shared by pointer
+    across routers, so another provider's same-named option could replace an mTLS option), GHSA-m3gr-xf9r-m4pm
+    (an unreadable CA file silently disabled client-certificate checks), GHSA-mr26-95m4-7g93 (WASM plugin
+    mounts followed symbolic links) and GHSA-wggr-xpvg-397w (Kubernetes cross-provider references). This
+    module uses none of those features. 3.7.22 logs a warning for every TLS option that still allows
+    non-post-quantum key exchanges, the default one included, on every configuration update: expected noise.
+  - **Forgejo 17.0.2 → 17.0.3**, now pinned by index digest (`7bf5cf75…`): security release (issue search
+    leaking issues of public repositories with private owners, pull-request heads kept syncing after the
+    author lost access, release-attachment deletion across repositories, repository-scoped tokens reading
+    other private repositories' metadata, non-admins renaming protected branches, `dump-repo` path
+    traversal). Breaking only for setups this module does not use: `REVERSE_PROXY_TRUSTED_PROXIES` now
+    applies to reverse-proxy authentication, and `ssh-dss` keys are no longer accepted.
+  - **nixos-26.05 → 2026-12-15**: kernel 6.18.68 (needs a reboot), podman 5.8.11, dhcpcd security patches.
+    The nixos-unstable sets (postgres, netbird) stay on 2026-11-17.
+  - **Testing:** all 15 Epistola hosts evaluate with this branch (`--override-input portablevps`); the
+    Traefik archive's hash checked against `checksums.txt` and by `nix-prefetch-url`, and the binary runs
+    (`traefik version` 3.7.22); a local Forgejo created on 17.0.2 (SQLite, a user and a repository) starts
+    on 17.0.3 with its data intact and no errors in the log.
+
 - **`portablevps.postgres.extraDatabaseLocales`: create an extra database with
   its own collation.** `extraDatabaseLocales.synapse = "C"` creates `synapse`
   from `template0` with UTF8 encoding and `LC_COLLATE`/`LC_CTYPE` `C`, which
