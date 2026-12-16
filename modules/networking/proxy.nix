@@ -12,10 +12,16 @@ let
   # Use upstream's static release binary instead (CGO off, no dynamic
   # linking), pinned by the hashes in its traefik_v<version>_checksums.txt.
   # The version check retires this by itself once nixpkgs catches up.
-  traefikUpstreamVersion = "3.7.20";
+  # 3.7.21 fixes four more high advisories (GHSA-h422-c34x-hh7w,
+  # GHSA-m3gr-xf9r-m4pm, GHSA-mr26-95m4-7g93, GHSA-wggr-xpvg-397w: mTLS options,
+  # unreadable CA files, WASM plugins, Kubernetes), none of which this module
+  # uses. 3.7.22 logs a warning for every TLS option that still allows
+  # non-post-quantum key exchanges, the default one included: noise, not an
+  # error.
+  traefikUpstreamVersion = "3.7.22";
   traefikUpstreamBinaries = {
-    x86_64-linux = { arch = "amd64"; hash = "sha256-OJc22LEh1NQeBEKU3wO6TY/k6jdE44ricMEPvaq44Qo="; };
-    aarch64-linux = { arch = "arm64"; hash = "sha256-Ej9BY8DIMwVNPLYIcAYBGo2xP82y7owYxcanEXEPo44="; };
+    x86_64-linux = { arch = "amd64"; hash = "sha256-8V3vsUL7Xy5dQSmULcnv4BpAfcxfZEafepH0c+0k4vI="; };
+    aarch64-linux = { arch = "arm64"; hash = "sha256-ijoZ2KKdpZELRVcVd/p2a/Y8ryGVD117GXPKmZZkbTE="; };
   };
   traefikUpstream =
     let bin = traefikUpstreamBinaries.${pkgs.stdenv.hostPlatform.system};

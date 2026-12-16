@@ -234,7 +234,9 @@ in
 
     image = lib.mkOption {
       type = lib.types.str;
-      default = "codeberg.org/forgejo/forgejo:17.0.2";
+      # Bump tag@digest together: the digest is the multi-arch index's
+      # (`docker-content-digest` of the tag's manifest list on codeberg.org).
+      default = "codeberg.org/forgejo/forgejo:17.0.3@sha256:7bf5cf75fd7041545a81f44581a2cc4683d8ecd71e9600c95cdc9294185306b8";
       description = "Forgejo container image.";
     };
 
