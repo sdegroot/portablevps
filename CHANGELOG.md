@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **dhcpcd leaves the mesh and container interfaces alone** (`networking.dhcpcd.denyInterfaces`: the mesh
+  interface, `veth*`, `br-*`, `docker*`, `podman*`, `cni*`). When dhcpcd (re)started while the VPN was up, it adopted
+  the VPN's address on `wt0` as a "static address" with the mesh route, and its next clean stop deleted both. The VPN
+  did not restore them, so the host dropped off the mesh while its public network kept working, and only a reboot
+  recovered it. A switch that restarts dhcpcd is such a stop: on 2026-12-16 it cut off three Forgejo runners in a
+  row. The runners were primed because Docker's veth churn made dhcpcd 10.3.2 segfault dozens of times a week, each
+  restart re-adopting the address. The first dhcpcd stop after a boot is harmless (dhcpcd starts before the VPN).
+  - **Rolling this out springs the trap once** on every host whose dhcpcd restarted since its last boot (any host
+    switched since then, and the runners), because it restarts dhcpcd with the old state. Reboot such a host before
+    switching to this change, or have it restart its VPN right after the switch (`systemctl restart netbird`
+    restores the address and route); a host rebooted onto the change is safe from then on.
+  - **Testing:** the mechanism read from the runners' persisted journals (`wt0: using static address` after a
+    crash restart, `wt0: deleting route to 100.85.0.0/16` at the switch); `nix flake check` passes; on the Epistola
+    hosts the generated deny list holds `wt0` plus the container patterns and none of the uplinks (`enp1s0`, `ens3`).
+
 - **Security updates (2026-12-16).**
   - **Traefik 3.7.20 → 3.7.22** (upstream static binary, pinned by its `checksums.txt` hashes; nixos-26.05
     still ships 3.7.16). 3.7.21 fixes four high advisories: GHSA-h422-c34x-hh7w (TLS options shared by pointer
