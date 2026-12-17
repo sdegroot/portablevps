@@ -42,12 +42,32 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = cfg.interface != "" && cfg.joinUnit != "";
-        message = "portablevps.network is enabled but backend ${cfg.backend} did not set interface/joinUnit.";
-      }
-    ];
-  };
+  config = lib.mkMerge [
+    (lib.mkIf cfg.enable {
+      assertions = [
+        {
+          assertion = cfg.interface != "" && cfg.joinUnit != "";
+          message = "portablevps.network is enabled but backend ${cfg.backend} did not set interface/joinUnit.";
+        }
+      ];
+
+      # dhcpcd must leave the mesh interface alone. When dhcpcd (re)starts while
+      # the VPN is already up, it finds the VPN's address on the interface and
+      # adopts it as a "static address" together with the mesh route. The next
+      # clean stop of dhcpcd (a switch that restarts it) then deletes both, the
+      # VPN does not put them back, and the host drops off the mesh while its
+      # public network keeps working. Only a reboot recovered it. At boot dhcpcd
+      # starts before the VPN, so the first dhcpcd stop after a boot is harmless;
+      # any dhcpcd restart after that arms the trap. Seen on all four Forgejo
+      # runners on 2026-12-16 (Epistola).
+      networking.dhcpcd.denyInterfaces = [ cfg.interface ];
+    })
+    {
+      # Nor should it manage container interfaces. On the runners Docker's
+      # veth churn made dhcpcd 10.3.2 segfault dozens of times a week, and every
+      # restart that followed re-adopted the mesh address (above). The uplink is
+      # the only interface dhcpcd has to configure.
+      networking.dhcpcd.denyInterfaces = [ "veth*" "br-*" "docker*" "podman*" "cni*" ];
+    }
+  ];
 }
