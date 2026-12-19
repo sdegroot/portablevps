@@ -1,0 +1,34 @@
+# systemd service units that keep failing, from systemd's own journal lines
+# ("<unit>: Failed with result 'exit-code'." and the like, field UNIT).
+# Evaluated by vmalert-logs against VictoriaLogs.
+#
+# Catches a Restart=always service in a crash loop, which the metric rule
+# SystemdUnitFailed (rules/systemd-units.yml) cannot see: between crashes the
+# unit is activating or active, never failed for long. Seen in December 2026:
+# dhcpcd segfaulting on the runners, epistola-hq restarting on a Metaspace OOM.
+# A timer job failing on every run trips it too.
+#
+# Three failures in an hour: in the week up to 2026-12-19 that fired only for
+# real faults (forgejo-upstream-sync, epistola-hq, dhcpcd) and for runners that
+# were stopped during a deploy. podman's healthcheck units
+# (<64-hex container id>-<suffix>.service) are left out.
+groups:
+  - name: systemd-units
+    type: vlogs
+    interval: 1m
+    rules:
+      - alert: SystemdUnitRestartLoop
+        expr: |
+          _time:1h SYSLOG_IDENTIFIER:systemd "Failed with result" UNIT:* -UNIT:~"^[0-9a-f]{64}-"
+          | stats by (host.name, UNIT) count() as failures
+          | rename host.name as host_name, UNIT as unit
+          | filter failures:>=3
+          | fields host_name, unit, failures
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.unit }} keeps failing on {{ $labels.host_name }}"
+          description: >-
+            systemd reported {{ $value }} failures of {{ $labels.unit }} on
+            {{ $labels.host_name }} in the last hour. Its journal
+            (UNIT or _SYSTEMD_UNIT {{ $labels.unit }} in VictoriaLogs) says why.

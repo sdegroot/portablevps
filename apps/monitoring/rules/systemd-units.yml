@@ -1,0 +1,34 @@
+# systemd service units left in the "failed" state, from the collector's
+# systemd receiver (modules/system/telemetry.nix). It sends one series per
+# service unit for the failed state only: 1 while the unit is failed, 0 when not.
+# OTLP name systemd.unit.state, unit "1"; VictoriaMetrics' usePrometheusNaming
+# adds the _ratio suffix, as for postgresql.backends.
+#
+# Catches a oneshot that failed and stays down (provisioning, a backup helper)
+# and a timer job that fails on every run: forgejo-upstream-sync failed every
+# five minutes for seven weeks (2026-10-30 to 2026-12-19) and nothing alerted.
+# A Restart=always service that crash-loops is never "failed" for long; the log
+# rule SystemdUnitRestartLoop (rules-vlogs/systemd-units.yml) covers that case.
+#
+# The average over 30m ignores a timer job that fails once and succeeds on its
+# next run. podman's healthcheck units (<64-hex container id>-<suffix>.service)
+# are left out: they are transient, one per container, and say "unhealthy",
+# not "broken service".
+groups:
+  - name: systemd-units
+    interval: 1m
+    rules:
+      - alert: SystemdUnitFailed
+        expr: |
+          avg_over_time(systemd_unit_state_ratio{systemd_unit_active_state="failed", systemd_unit_name!~"[0-9a-f]{64}-.*"}[30m]) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.systemd_unit_name }} is failed on {{ $labels.host_name }}"
+          description: >-
+            {{ $labels.systemd_unit_name }} on {{ $labels.host_name }} was in the
+            failed state for {{ $value | humanizePercentage }} of the last 30m.
+            `systemctl status {{ $labels.systemd_unit_name }}` and
+            `journalctl -u {{ $labels.systemd_unit_name }}` on the host, or the
+            unit's journal in VictoriaLogs, say why.
