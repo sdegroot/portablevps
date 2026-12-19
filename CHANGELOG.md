@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Alerts on failed and crash-looping systemd services.** Every host's collector now reads the state of its
+  service units over D-Bus (the contrib collector's `systemd` receiver, `metrics/systemd` pipeline). A filter keeps
+  only the `failed` state, so each unit costs one series instead of eight, and the per-unit CPU time is off.
+  - **`SystemdUnitFailed`** (`rules/systemd-units.yml`, warning): a service spent more than half of the last 30
+    minutes failed. Catches a oneshot that stays down and a timer job failing on every run.
+  - **`SystemdUnitRestartLoop`** (`rules-vlogs/systemd-units.yml`, warning): three or more `Failed with result`
+    lines for the same unit within an hour. Catches a `Restart=` service in a crash loop, which is never failed for
+    long.
+  - podman's healthcheck units are left out of both. Runbook: "Systemd Unit Failed Or Restarting".
+  - **Why:** an Epistola `forgejo-upstream-sync` failed every five minutes for seven weeks (a tag moved upstream)
+    and nothing alerted. The journal was in VictoriaLogs all along, but the only generic log rule,
+    `ApplicationErrorLogs`, matches words like `ERROR` and `Exception`, and no rule looked at units.
+  - **Testing:** `apps/monitoring/tests/systemd-units.test.yml` (`vmalert-tool unittest`: a timer job that starts
+    failing, a single failed run, a healthcheck unit, a oneshot that fails and is fixed); both rule folders pass
+    `vmalert -dryRun`. The receiver and filter ran for 25 seconds on an idle Epistola host and reported ~90 service
+    units, as an unprivileged user. `otelcol-contrib validate` accepts a real host's generated configuration and
+    rejects an unknown receiver key. The log query, run against the Epistola VictoriaLogs, finds the sync (11
+    failures an hour) and nothing in the last hour. Replayed over the week up to 2026-12-19 it would have fired for
+    the sync (all week), `epistola-hq`'s Metaspace crash loop (3 hours), dhcpcd crash-looping on four runners and
+    `forgejo-runner` stopped during deploys (1–2 hours each). The metric name `systemd_unit_state_ratio` follows
+    from VictoriaMetrics' naming of other unit-"1" sums (`postgresql_backends_ratio`); check it after rollout.
+
 - **dhcpcd leaves the mesh and container interfaces alone** (`networking.dhcpcd.denyInterfaces`: the mesh
   interface, `veth*`, `br-*`, `docker*`, `podman*`, `cni*`). When dhcpcd (re)started while the VPN was up, it adopted
   the VPN's address on `wt0` as a "static address" with the mesh route, and its next clean stop deleted both. The VPN

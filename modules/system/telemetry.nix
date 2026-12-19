@@ -169,6 +169,14 @@ in
 
           # Read the systemd journal directly (journalctl) — no rsyslog / file.
           journald = { };
+
+          # Service unit states over D-Bus, for the SystemdUnitFailed alert. Its
+          # per-unit CPU time is left off: nothing reads it, and it is three
+          # series per unit.
+          systemd = {
+            collection_interval = cfg.scrapeInterval;
+            metrics."systemd.service.cpu.time".enabled = false;
+          };
         } // lib.optionalAttrs prometheusEnabled {
           prometheus.config.scrape_configs = scrapeConfigs;
         } // lib.optionalAttrs postgresMetricsEnabled {
@@ -206,6 +214,15 @@ in
             override = false;
           };
           resource.attributes = resourceAttrs;
+          # The systemd receiver sends a 0/1 point per unit for each of eight
+          # states. Only "failed" is alerted on, so the other seven are dropped
+          # here: one series per unit instead of eight.
+          "filter/systemd-failed-only" = {
+            error_mode = "ignore";
+            metrics.datapoint = [
+              ''metric.name == "systemd.unit.state" and attributes["systemd.unit.active_state"] != "failed"''
+            ];
+          };
         };
         exporters.otlphttp.endpoint = cfg.endpoint;
         service = {
@@ -223,6 +240,11 @@ in
               processors = [ "batch" "resourcedetection" "resource" ];
               exporters = [ "otlphttp" ];
             };
+            "metrics/systemd" = {
+              receivers = [ "systemd" ];
+              processors = [ "filter/systemd-failed-only" "batch" "resourcedetection" "resource" ];
+              exporters = [ "otlphttp" ];
+            };
             logs = {
               receivers = [ "journald" ];
               processors = [ "batch" "resourcedetection" "resource" ];
@@ -235,6 +257,7 @@ in
 
     # The collector reads root-owned sources: /proc for host + process metrics,
     # the podman API socket for container stats, and the journal via journalctl.
+    # The unit states come from systemd over the D-Bus system socket.
     # Run it as root with journalctl on PATH, and relax the module's default
     # hardening enough to see all processes.
     systemd.services.opentelemetry-collector = {

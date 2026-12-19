@@ -1,0 +1,92 @@
+# Unit tests for rules/systemd-units.yml. Kept out of rules/: every file there
+# is loaded by vmalert. Run from this directory:
+#   vmalert-tool unittest --files=systemd-units.test.yml
+# (vmalert-tool ships with VictoriaMetrics: nix shell nixpkgs#victoriametrics).
+rule_files:
+  - ../rules/systemd-units.yml
+
+evaluation_interval: 1m
+
+tests:
+  # A timer job that starts failing on every run sits in "failed" between runs.
+  # Healthy for an hour, failing from 60m: nothing at 74m, firing at 85m.
+  - interval: 1m
+    input_series:
+      - series: 'systemd_unit_state_ratio{host_name="forgejo", systemd_unit_name="forgejo-upstream-sync.service", systemd_unit_active_state="failed"}'
+        values: "0x59 1x40"
+    alert_rule_test:
+      - eval_time: 74m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts: []
+      - eval_time: 85m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host_name: forgejo
+              systemd_unit_name: forgejo-upstream-sync.service
+              systemd_unit_active_state: failed
+            exp_annotations:
+              summary: "forgejo-upstream-sync.service is failed on forgejo"
+              description: >-
+                forgejo-upstream-sync.service on forgejo was in the
+                failed state for 86.67% of the last 30m.
+                `systemctl status forgejo-upstream-sync.service` and
+                `journalctl -u forgejo-upstream-sync.service` on the host, or the
+                unit's journal in VictoriaLogs, say why.
+
+  # One failed run that the next run clears: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'systemd_unit_state_ratio{host_name="web", systemd_unit_name="nixos-upgrade.service", systemd_unit_active_state="failed"}'
+        values: "0x10 1x2 0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts: []
+      - eval_time: 40m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts: []
+
+  # A podman healthcheck unit of an unhealthy container: not this alert's business.
+  - interval: 1m
+    input_series:
+      - series: 'systemd_unit_state_ratio{host_name="auth", systemd_unit_name="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-4f1c2a.service", systemd_unit_active_state="failed"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 35m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts: []
+
+  # A oneshot that failed and stays down, then is fixed: fires, then resolves.
+  - interval: 1m
+    input_series:
+      - series: 'systemd_unit_state_ratio{host_name="db", systemd_unit_name="postgres-init.service", systemd_unit_active_state="failed"}'
+        values: "0x59 1x30 0x40"
+    alert_rule_test:
+      - eval_time: 88m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host_name: db
+              systemd_unit_name: postgres-init.service
+              systemd_unit_active_state: failed
+            exp_annotations:
+              summary: "postgres-init.service is failed on db"
+              description: >-
+                postgres-init.service on db was in the
+                failed state for 96.67% of the last 30m.
+                `systemctl status postgres-init.service` and
+                `journalctl -u postgres-init.service` on the host, or the
+                unit's journal in VictoriaLogs, say why.
+      - eval_time: 120m
+        groupname: systemd-units
+        alertname: SystemdUnitFailed
+        exp_alerts: []

@@ -858,11 +858,43 @@ Treat the age key and admin SSH key as the control-plane equivalents of the
 backup repository: a laptop loss without off-machine copies of those two
 files turns a routine host move into a full secrets rotation.
 
+## Systemd Unit Failed Or Restarting
+
+Two warnings watch every host's systemd services:
+
+- **`SystemdUnitFailed`** (metrics): a service was in the `failed` state for
+  more than half of the last 30 minutes. That is a oneshot that failed and stays
+  down, or a timer job that fails on every run. The collector's `systemd`
+  receiver sends the state; it fires about 20 minutes after the failures start.
+- **`SystemdUnitRestartLoop`** (logs): systemd logged `Failed with result` for
+  the same unit three or more times in the last hour. That is a service with
+  `Restart=` that keeps crashing; between crashes it is never `failed` for long,
+  so the first alert cannot see it. A timer job failing every run trips both.
+
+podman's healthcheck units (`<container id>-<suffix>.service`) are left out of
+both. Find the cause in the unit's journal, centrally or on the host:
+
+```
+query=_time:2h host.name:<host> AND (_SYSTEMD_UNIT:"<unit>" OR UNIT:"<unit>") | fields _time,_msg
+```
+
+```sh
+systemctl status <unit>
+sudo journalctl -u <unit> -n 200 --no-pager
+```
+
+A failed oneshot stays failed after you fix its cause until it runs again or
+is reset: `sudo systemctl start <unit>` (or `sudo systemctl reset-failed
+<unit>` if it should not run). Stopping a service by hand during maintenance
+(a Forgejo runner during a deploy, for example) can trip
+`SystemdUnitRestartLoop`; it clears within the hour.
+
 ## Forgejo Upstream Copy Sync Failing
 
 Upstream copies (`portablevps.apps.forgejo.upstreamCopies`, see
 [the guide](forgejo-upstream-copies.md)) are kept current by
-`forgejo-upstream-sync`. When it fails, the copies stop following upstream.
+`forgejo-upstream-sync`. When it fails, the copies stop following upstream,
+and `SystemdUnitFailed` and `SystemdUnitRestartLoop` fire for it.
 Private branches and everything else on Forgejo are unaffected.
 
 Look at the last runs on the Forgejo host:
