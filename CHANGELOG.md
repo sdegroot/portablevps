@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **NetBird 0.85.2, and a daemon that starts on it.** NetBird 0.84 refuses flags on commands they do not belong to
+  and removed `--admin-url`. The daemon was started with `--admin-url`, `--hostname` and `--management-url`, so with
+  0.84 or later it crash-looped and the host dropped off the mesh. The daemon now gets only its own flags and
+  `netbird up` the rest, which works on 0.82 as well. `portablevps.network.netbird.adminUrl` is gone.
+  - **Take this before any `nixpkgs-netbird` with NetBird 0.84 or later.** An Epistola host that updates itself every
+    night did not, and was reachable through break-glass SSH only.
+
 - **Alerts on failed and crash-looping systemd services.** Every host's collector now reads the state of its
   service units over D-Bus (the contrib collector's `systemd` receiver, `metrics/systemd` pipeline). A filter keeps
   only the `failed` state, so each unit costs one series instead of eight, and the per-unit CPU time is off.
