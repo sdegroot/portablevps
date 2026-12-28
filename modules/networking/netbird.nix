@@ -8,13 +8,11 @@ let
   cfg = net.netbird;
   active = net.enable && net.backend == "netbird";
   netbirdPackage = netbirdPkgs.netbird;
+  # Only the daemon's own options: since 0.84 it refuses to start on the ones
+  # that belong to `up` (--hostname, --management-url). The join passes those,
+  # on every boot.
   netbirdDaemon = pkgs.writeShellScript "netbird-daemon" ''
-    exec ${netbirdPackage}/bin/netbird \
-      --management-url ${lib.escapeShellArg cfg.managementUrl} \
-      --admin-url ${lib.escapeShellArg cfg.adminUrl} \
-      --hostname ${lib.escapeShellArg net.name} \
-      --log-file console \
-      service run
+    exec ${netbirdPackage}/bin/netbird service run --log-file console
   '';
   netbirdJoin = pkgs.writeShellScript "netbird-join" ''
     for _ in $(seq 1 60); do
@@ -36,11 +34,10 @@ let
     # registered, subsequent boots reconnect from stored state (the single-use
     # setup key is already spent, which is fine).
     for attempt in $(seq 1 10); do
-      if ${netbirdPackage}/bin/netbird \
+      if ${netbirdPackage}/bin/netbird up \
           --management-url ${lib.escapeShellArg cfg.managementUrl} \
-          --admin-url ${lib.escapeShellArg cfg.adminUrl} \
           --hostname ${lib.escapeShellArg net.name} \
-          up --setup-key-file ${config.sops.secrets.${cfg.setupKeySecret}.path}; then
+          --setup-key-file ${config.sops.secrets.${cfg.setupKeySecret}.path}; then
         exit 0
       fi
       echo "netbird up failed (attempt $attempt/10); retrying in 15s" >&2
@@ -51,6 +48,11 @@ let
   '';
 in
 {
+  imports = [
+    (lib.mkRemovedOptionModule [ "portablevps" "network" "netbird" "adminUrl" ]
+      "NetBird 0.84 removed --admin-url, and it did nothing before that.")
+  ];
+
   options.portablevps.network.netbird = {
     interface = lib.mkOption {
       type = lib.types.str;
@@ -62,12 +64,6 @@ in
       type = lib.types.str;
       default = "https://api.netbird.io:443";
       description = "NetBird management service URL.";
-    };
-
-    adminUrl = lib.mkOption {
-      type = lib.types.str;
-      default = "https://app.netbird.io:443";
-      description = "NetBird admin panel URL.";
     };
 
     setupKeySecret = lib.mkOption {
