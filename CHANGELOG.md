@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **authentik 2026.11.0 → 2026.11.1** (by index digest `14657b22…`), a patch release: fixes, newer Go, Python and
+  Debian packages, no security advisory. No database migrations; the only API change is three response fields that may
+  now be `null` (the group of a user expiration rule, and two of user offboarding).
+  - **Testing:** upgraded a local instance from 2026.11.0 on the same database (Postgres 18, the Epistola blueprints).
+    Every blueprint applies; login, a refused wrong password, password change, recovery and sign-up behave the same
+    before and after.
+
 - **NetBird 0.85.2, and a daemon that starts on it.** NetBird 0.84 refuses flags on commands they do not belong to
   and removed `--admin-url`. The daemon was started with `--admin-url`, `--hostname` and `--management-url`, so with
   0.84 or later it crash-looped and the host dropped off the mesh. The daemon now gets only its own flags and
